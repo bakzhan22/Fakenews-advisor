@@ -1,48 +1,40 @@
-# Advisor / KazRuClaim — LLM-Advisor pipeline
+# BiCAEF — code for "Auditing Evidence-Fused Explainable Misinformation Detection in Online Information Systems: A Case Study of Kazakhstan"
 
-Code accompanying the paper
+Code accompanying the manuscript *Auditing Evidence-Fused Explainable Misinformation Detection in Online Information Systems: A Case Study of Kazakhstan* (manuscript ID futureinternet-4783592, under review in *Future Internet*, MDPI).
 
-> **Advisor: Passage-Level Claim Verification with Testable Explanations for Bilingual Fact-Checking in Kazakhstan** (submitted to *Big Data and Cognitive Computing*, 2026).
+The repository contains the explanation-generation pipeline, hybrid evidence retrieval and the BiCAEF classifier (shared multilingual-e5-large encoder with bidirectional claim–explanation cross-attention over three explanation streams). The model class is named `AdvisorModel` in the code for historical reasons.
 
-This repository contains the **LLM-Advisor pipeline** of the paper (Section 3.6, Appendices G and H): generation of three rationales for a claim with an open instruction-tuned LLM (Qwen3.8-27B via Ollama), hybrid retrieval over a local ChromaDB evidence base, and the Advisor classifier (multilingual-e5-large with bidirectional cross-attention over the claim and the three rationales). The same code was used for the control experiment on the Russian-language "genre" corpus (Section 3.2, Appendix H).
+## Use of generative AI
 
-The remaining parts of the reproducibility package — the KazRuClaim v1 manifest (claim identifiers, labels, groups and the temporal split), the cleaned fact-checker justifications and retrieved snippets with the full search log, the Advisor passage-level verifier and its aggregation variants, the stress tests and faithfulness scripts, and the predictions of every run — will be deposited on Zenodo upon acceptance of the paper. The DOI will be added here.
+The three explanation streams (commonsense, textual-stylistic, evidence-based) and the search queries are generated offline by the open-weight model **GPT-OSS-120B** (OpenAI; Ollama tag `gpt-oss:120b`) through the Ollama `/api/generate` endpoint. The generator receives only the claim and, for the evidence stream, the retrieved passages; no veracity label is supplied and the model is instructed not to issue a verdict. Temperature, top-p, maximum output length and seed are not set in the scripts, so the Ollama defaults apply. The prompt templates are in the generation scripts and in Appendix A.1 of the manuscript. No generative AI tool was used to write the manuscript text.
 
 ## Task
 
-Binary claim verification: given a claim in Kazakh or Russian (and, optionally, evidence), predict **REAL** or **FAKE**. Labels come from Factcheck.kz verdicts; the pipeline itself never sees the verdict. Before classification, the LLM produces three rationales for each claim:
-
-1. `evidence_explanation` — an evidence-based rationale over web pages / local documents retrieved by RAG;
-2. `commonsense_explanation` — an analysis of the internal logic and plausibility of the claim;
-3. `textual_explanation` — an analysis of style: sensationalism, clickbait, emotional pressure, capitalisation, exclamation marks.
-
-Verdict-naming words are removed from the rationales before training (see `prepare_Advisor_dataset.py`), and a TF-IDF probe estimates the residual label leakage.
+Binary claim verification: given a claim, predict REAL (class 1) or FAKE (class 0). Labels come from published fact-checking verdicts (FAKE) and from news reporting that was not debunked (REAL); the pipeline never sees the label during explanation generation.
 
 ## Repository structure
 
 | File | Purpose |
 | --- | --- |
-| `bmwGpt2.py` | Indexes documents in ChromaDB and provides hybrid retrieval: dense search (multilingual-e5-large) + keyword search + Reciprocal Rank Fusion. Also an interactive query mode. |
-| `generate_explanations.py` | Generates the common-sense and stylistic rationales. |
-| `generate_rag_explanations.py` | Generates the evidence-based rationale with ChromaDB retrieval; falls back to the article body when the database is unavailable. |
-| `prepare_Advisor_dataset.py` | Generates or merges the rationales, removes verdict words, checks for label leakage and validates the dataset. |
-| `Advisor.py` | Trains the Advisor classifier (`AdvisorModel`: shared encoder + bidirectional cross-attention) and evaluates it on the validation and test splits. |
-| `test_predict.py` | Generates rationales for new claims, loads a trained checkpoint, predicts and computes metrics. |
+| `bmwGpt2.py` | Indexes documents in ChromaDB and provides hybrid retrieval: dense search (multilingual-e5-large) + keyword search + Reciprocal Rank Fusion. |
+| `generate_explanations.py` | Generates the commonsense and textual-stylistic explanations. Input: CSV files passed with `--stances` and `--bodies` (columns `Headline1`, `Body ID`, `articleBody`). |
+| `generate_rag_explanations.py` | Generates the search query and the evidence-based explanation with ChromaDB retrieval. Same input format. Default output: `rag_explanations.csv`. |
+| `prepare_dalel_dataset.py` | Generates or merges the explanations, removes verdict words, checks label leakage and validates the dataset. |
+| `advisor.py` | Trains and evaluates the classifier (`AdvisorModel`). |
+| `test_predict.py` | Generates explanations for new claims, loads a trained checkpoint and predicts. |
+| `requirements.txt` | Python dependencies with the versions used in the experiments. |
+| `supplementary/` | S1 instance-level test predictions, S2 shortcut and source-confound analysis script, S3 duplicate-detection script and the list of fact-checking domains (see `supplementary/README.md`). |
 
 ## Requirements
 
-- Python ≥ 3.10;
-- [Ollama](https://ollama.com) with the LLM pulled locally (`qwen-3.8:27b` by default; set `OLLAMA_MODEL` or `--model` to use a smaller model);
+- Python 3.10;
+- [Ollama](https://ollama.com) with `gpt-oss:120b` pulled locally (`ollama pull gpt-oss:120b`; set `OLLAMA_MODEL` to use another model);
 - access to Hugging Face for the first download of `intfloat/multilingual-e5-large`;
-- a CUDA GPU is recommended (all experiments in the paper were run on a single NVIDIA T4, 16 GB).
+- experiments were run on a single NVIDIA A100 SXM4 GPU (40 GB).
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install --upgrade pip
-pip install pandas numpy requests tqdm python-dotenv torch transformers scikit-learn colorama \
-            chromadb langchain-chroma langchain-ollama langchain-core langchain-text-splitters \
-            langchain-huggingface pypdf openpyxl
-ollama pull qwen-3.8:27b && ollama serve
+pip install -r requirements.txt
 ```
 
 ## Configuration
@@ -51,87 +43,47 @@ Create `.env` in the project root:
 
 ```dotenv
 OLLAMA_HOST=http://localhost:11434
-OLLAMA_MODEL=qwen-3.8:27b
+OLLAMA_MODEL=gpt-oss:120b
 EMBEDDING_MODEL=intfloat/multilingual-e5-large
-CHROMA_DIR=chromadb_gemini
 CHROMA_COLLECTION=gov_news_gemini
 GOOGLE_API_KEY=unused   # required by bmwGpt2.py at start-up; any non-empty value
-
-CHUNK_SIZE=1100
-CHUNK_OVERLAP=180
-INDEX_BATCH_SIZE=96
-BATCH_SLEEP_SEC=62
-INDEX_MAX_RETRIES=10
-PER_QUERY_K=8
-FINAL_K=10
-KEYWORD_K=20
-MAX_CONTEXT_EVIDENCE=8
-RETRIEVAL_SCORE_THRESHOLD=1.55
-MIN_EVIDENCE_CHUNKS=2
-MIN_RRF_SCORE=0.028
 ```
 
-## Data formats
-
-**Claims (TSV)** for `prepare_Advisor_dataset.py --generate`: columns `title` (the claim text) and `is_fake` (numeric label). In the classifier, class `1` = REAL and class `0` = FAKE; invert `is_fake` if your file uses the opposite convention.
-
-**Evidence base for RAG**: put documents into `data/`. Supported: `.csv`/`.xlsx` (text column named `text`, `content`, `body`, `article`, `news`, `txt` or `текст`; optional id column `id`, `new_id`, `doc_id`, `document_id`, `news_id`), `.txt`, and `.pdf` with a text layer. In the paper the base consisted of official Gov.kz and agency news.
-
-**Final training CSV**:
-
-```text
-claim,evidence_explanation,commonsense_explanation,textual_explanation,label
-```
+The retrieval parameters (`CHUNK_SIZE`, `PER_QUERY_K`, `FINAL_K`, `KEYWORD_K`, `RETRIEVAL_SCORE_THRESHOLD`, `MIN_EVIDENCE_CHUNKS`, `MIN_RRF_SCORE`) are read from `.env` and have defaults in `bmwGpt2.py`.
 
 ## Running the pipeline
 
-1. Build the evidence index (first run indexes `data/` into `chromadb_gemini/`; progress is checkpointed in `.index_checkpoint.json`):
+1. Build the evidence index from documents placed in `data/` (`.csv`, `.xlsx`, `.txt`, `.pdf` with a text layer); the index is stored in `chromadb_gemini/`:
 
    ```bash
    python bmwGpt2.py
    ```
 
-2. Generate the rationales and assemble the dataset:
+2. Generate the explanation streams:
 
    ```bash
-   python prepare_advisor_dataset.py --generate --train data/train.tsv \
-          --model qwen-3.8:27b --output Advisor_dataset_final.csv
-   # trial run on 100 claims
-   python prepare_Advisor_dataset.py --generate --train data/train.tsv --limit 100 \
-          --output Advisor_dataset_sample.csv
+   python generate_explanations.py      --stances <claims.csv> --bodies <bodies.csv> --output final_dataset_for_advisor.csv
+   python generate_rag_explanations.py  --stances <claims.csv> --bodies <bodies.csv> --output rag_explanations.csv
    ```
 
-   Alternatively, generate the rationales separately (`generate_explanations.py` → common-sense + stylistic, `generate_rag_explanations.py` → evidence) and merge the two CSV files with `prepare_Advisor_dataset.py --data_a ... --data_b ... --output ...`. The files are merged by row position, so both must contain the same claims in the same order.
-
-3. Train and evaluate the Advisor classifier (seed 42, up to 15 epochs, best epoch by validation Macro F1):
+3. Train and evaluate (the defaults reproduce the reported configuration of Table B1: seed 42, 15 epochs, batch size 16, learning rate 1e-5, weight decay 0.01, label smoothing 0.1, class weights 1.0/1.0, 6 frozen encoder layers, 256 tokens per stream; the checkpoint with the best validation Macro F1 is kept):
 
    ```bash
-   python Advisor.py --data_a Advisor_dataset_final.csv --model_name intfloat/multilingual-e5-large \
-          --max_len 256 --epochs 15 --seed 42 --save_path Advisor_model_best.pt
+   python advisor.py --data_a final_dataset_for_advisor.csv --data_b rag_explanations.csv --save_path advisor_model_best.pt
    ```
+
+   As reported in the manuscript, the learning-rate scheduler is advanced once per epoch, so the effective learning rate stays close to its initial value.
 
 4. Predict on new claims:
 
    ```bash
-   python test_predict.py --checkpoint Advisor_model_best.pt --output test_predictions.csv
+   python test_predict.py --checkpoint advisor_model_best.pt --output test_predictions.csv
    ```
 
-## Results reported in the paper
+## Data and licence
 
-On the held-out test set of the Kazakh dataset with multi-level annotation (538 texts) the Advisor reaches Macro F1 0.822 (95% CI [0.782; 0.860]) and 0.803 on its KazRuClaim part; on the Russian-language "genre" corpus it reaches 0.974 — see Appendix H (Tables A10–A11, Figure A1) for the protocol, confidence intervals and error analysis. Prompts and the pinned model revision are those used in the paper.
+The news texts were collected from publicly accessible sources and remain the property of their respective publishers; see the Data Availability Statement of the manuscript. Code is released under the MIT licence (see `LICENSE`).
 
-## Citation
+## Funding
 
-```bibtex
-@article{Advisor2026,
-  title   = {Advisor: Passage-Level Claim Verification with Testable Explanations for Bilingual Fact-Checking in Kazakhstan},
-  author  = {Nekessova, Anargul and Sidorova, Elena and Lamasheva, Zhanar and Sambetbayeva, Madina and Nazymkhan, Aksaule and Imanbekova, Ulzhan},
-  journal = {Big Data and Cognitive Computing},
-  year    = {2026},
-  note    = {submitted}
-}
-```
-
-## Funding and licence
-
-This research was funded by the Science Committee of the Ministry of Science and Higher Education of the Republic of Kazakhstan, grant AP26195591 (2025–2027). Code is released under the MIT licence (see `LICENSE`); the data of the reproducibility package will be released under CC BY 4.0.
+This research was funded by the Committee of Science of the Ministry of Science and Higher Education of the Republic of Kazakhstan, Grant AP26195591.

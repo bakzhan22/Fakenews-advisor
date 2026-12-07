@@ -1,0 +1,19 @@
+# IMPORTANT: replace this file with the output of `pip freeze` from the environment
+# used for the experiments (Python 3.10, A100), so that versions are pinned.
+pandas
+numpy
+requests
+tqdm
+python-dotenv
+torch
+transformers
+scikit-learn
+colorama
+chromadb
+langchain-chroma
+langchain-ollama
+langchain-core
+langchain-text-splitters
+langchain-huggingface
+pypdf
+openpyxl

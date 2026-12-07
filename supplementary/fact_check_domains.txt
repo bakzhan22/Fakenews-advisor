@@ -1,0 +1,14 @@
+# Fact-checking domains excluded from web-search evidence (Section 3.1.1)
+factcheck.kz
+nofake.kz
+stopfake.org
+stopfake.kz
+provereno.media
+fakecheck.ru
+
+# URL markers: any result whose URL contains one of these is discarded
+feyk
+fake
+фейк
+factcheck
+proverka
