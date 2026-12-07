@@ -1,8 +1,12 @@
-# BiCAEF — code for "Auditing Evidence-Fused Explainable Misinformation Detection in Online Information Systems: A Case Study of Kazakhstan"
+# BiCAEF: code for "Auditing Evidence-Fused Explainable Misinformation Detection in Online Information Systems: A Case Study of Kazakhstan"
 
-Code accompanying the manuscript *Auditing Evidence-Fused Explainable Misinformation Detection in Online Information Systems: A Case Study of Kazakhstan* (manuscript ID futureinternet-4783592, under review in *Future Internet*, MDPI).
+Code accompanying the manuscript
 
-The repository contains the explanation-generation pipeline, hybrid evidence retrieval and the BiCAEF classifier (shared multilingual-e5-large encoder with bidirectional claim–explanation cross-attention over three explanation streams). The model class is named `AdvisorModel` in the code for historical reasons.
+	⁠*Auditing Evidence-Fused Explainable Misinformation Detection in Online Information Systems: A Case Study of Kazakhstan* (manuscript ID futureinternet-4783592, under review in Future Internet, MDPI, 2026).
+
+This repository contains the pipeline of the paper (Sections 3.2 and 4, Appendices A and B): offline generation of three explanation streams for a claim (commonsense, textual-stylistic and evidence-based) and of the search queries with the open-weight model GPT-OSS-120B (OpenAI; Ollama tag ⁠ gpt-oss:120b ⁠), hybrid retrieval over a local ChromaDB evidence base, and the BiCAEF classifier (multilingual-e5-large encoder with bidirectional claim–explanation cross-attention over the three explanation streams). The classifier class is named ⁠ AdvisorModel ⁠ in the code for historical reasons.
+
+
 
 ## Use of generative AI
 
